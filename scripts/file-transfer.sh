@@ -1,9 +1,10 @@
-## Usage: fxMirrorFromSsh "example.com" "/var/www/source" "/var/www/destination" <"root"> <"2222"> <"no-delay"> <"full"> <"fast">
+## Usage: fxMirrorFromSsh "example.com" "/var/www/source" "/var/www/destination" <"root"> <"2222"> <"no-delay"> <"full"> <"fast"> <"no-perms">
 ## Result: remote:/var/www/source/file.txt => local:/var/www/destination/file.txt
 ##         The CONTENTS of /var/www/source are synced INTO /var/www/destination.
 ##         It does NOT create /var/www/destination/source/
 ## "full" (no filter rules at all) and "fast" are mutually exclusive. "fast" stays the
-## 8th arg, as always: a zzalias/bash-fx version skew can't silently drop it
+## 8th arg, as always: a zzalias/bash-fx version skew can't silently drop it. "no-perms"
+## is the 9th: a skew drops it silently, but that only means permissions get preserved
 function fxMirrorFromSsh()
 {
   local REMOTE_HOST="${1}"
@@ -14,12 +15,13 @@ function fxMirrorFromSsh()
   local DELAY_OPT="${6}"
   local FULL_OPT="${7}"
   local FAST_OPT="${8}"
+  local PERMS_OPT="${9}"
 
-  fxMirrorSsh "from" "${REMOTE_HOST}" "${REMOTE_PATH}" "${LOCAL_DESTINATION}" "${REMOTE_USER}" "${REMOTE_PORT}" "${DELAY_OPT}" "${FULL_OPT}" "${FAST_OPT}"
+  fxMirrorSsh "from" "${REMOTE_HOST}" "${REMOTE_PATH}" "${LOCAL_DESTINATION}" "${REMOTE_USER}" "${REMOTE_PORT}" "${DELAY_OPT}" "${FULL_OPT}" "${FAST_OPT}" "${PERMS_OPT}"
 }
 
 
-## Usage: fxMirrorToSsh "/var/www/source" "example.com" "/var/www/destination" <"root"> <"2222"> <"no-delay"> <"full"> <"fast">
+## Usage: fxMirrorToSsh "/var/www/source" "example.com" "/var/www/destination" <"root"> <"2222"> <"no-delay"> <"full"> <"fast"> <"no-perms">
 ## Result: local:/var/www/source/file.txt => remote:/var/www/destination/file.txt
 ##         The CONTENTS of /var/www/source are synced INTO /var/www/destination.
 ##         It does NOT create /var/www/destination/source/
@@ -33,8 +35,9 @@ function fxMirrorToSsh()
   local DELAY_OPT="${6}"
   local FULL_OPT="${7}"
   local FAST_OPT="${8}"
+  local PERMS_OPT="${9}"
 
-  fxMirrorSsh "to" "${REMOTE_HOST}" "${REMOTE_PATH}" "${LOCAL_SOURCE}" "${REMOTE_USER}" "${REMOTE_PORT}" "${DELAY_OPT}" "${FULL_OPT}" "${FAST_OPT}"
+  fxMirrorSsh "to" "${REMOTE_HOST}" "${REMOTE_PATH}" "${LOCAL_SOURCE}" "${REMOTE_USER}" "${REMOTE_PORT}" "${DELAY_OPT}" "${FULL_OPT}" "${FAST_OPT}" "${PERMS_OPT}"
 }
 
 
@@ -61,6 +64,7 @@ function fxMirrorSsh()
   local DELAY_OPT="${7}"
   local FULL_OPT="${8}"
   local FAST_OPT="${9}"
+  local PERMS_OPT="${10}"
 
   fxTitle "🪞 Mirroring!"
   if [ -z "$(command -v rsync)" ]; then
@@ -154,7 +158,15 @@ function fxMirrorSsh()
   ## --owner/--group/--devices/--specials need root on the RECEIVING side: without it
   ## rsync warns on every single file and exits 23. Ask for them only when we can
   ## honour them, and keep --numeric-ids so UIDs survive a cross-machine restore.
-  local -a ARCHIVE_OPT=( --recursive --links --hard-links --perms --times )
+  local -a ARCHIVE_OPT=( --recursive --links --hard-links --times )
+
+  ## "no-perms" (zzmirror*): the receiver's existing files keep their own mode, new ones
+  ## get the source's minus the receiver's umask. Backups (mirror-backup.sh) keep --perms
+  if [ "${PERMS_OPT}" != "no-perms" ]; then
+
+    ARCHIVE_OPT+=( --perms )
+  fi
+
   local RECEIVER_IS_ROOT="${REMOTE_IS_ROOT}"
 
   if [ "${DIRECTION}" = "from" ]; then
@@ -262,6 +274,11 @@ function fxMirrorSsh()
   if [ "${FULL_OPT}" = "full" ]; then
 
     echo "Mode: 💯 full - no excludes: logs, cache, tmp and sessions are mirrored too"
+  fi
+
+  if [ "${PERMS_OPT}" = "no-perms" ]; then
+
+    echo "Perms: not preserved - existing files keep their own, new ones get the source's minus the umask"
   fi
 
   echo ""
