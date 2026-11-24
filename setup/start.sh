@@ -34,6 +34,9 @@ mkdir -p "/etc/turbolab.it/"
 
 ## Install/update
 echo ""
+## prefix that runs git as the clone's owner, set when updating. A fresh clone belongs to root
+GIT_AS_OWNER=()
+
 if [ ! -d "$INSTALL_DIR" ]; then
 
   fxTitle "💽 Installing..."
@@ -48,11 +51,31 @@ else
   fxTitle "⏬ Updating..."
   cd "$INSTALL_DIR"
 
+  ## run git as whoever owns the clone: the developer on a dev box, root on a server.
+  ## Run as root in a developer's clone, git leaves root-owned files behind (reflogs, packs, checked-out files),
+  ## and the developer's own git then fails on them (commit: "unable to append to '.git/logs/HEAD'")
+  CLONE_OWNER=$(stat -c %U "$INSTALL_DIR")
+  GIT_AS_USER=$(id -un)
+
+  if [ "$(id -u)" = 0 ] && [ "$CLONE_OWNER" != "root" ] && [ "$CLONE_OWNER" != "UNKNOWN" ]; then
+
+    GIT_AS_OWNER=(sudo -u "$CLONE_OWNER" -H)
+    GIT_AS_USER=$CLONE_OWNER
+
+    ## files left behind by earlier updates run as root: the owner's git couldn't write them
+    if [ -n "$(find "$INSTALL_DIR" -not -user "$CLONE_OWNER" -print -quit)" ]; then
+
+      fxInfo "Giving back to ${CLONE_OWNER} the files that earlier updates left owned by root..."
+      ## explicit group: uutils chown (Ubuntu 26.04) ignores "user:" as "user and their login group"
+      find "$INSTALL_DIR" -not -user "$CLONE_OWNER" -exec chown -h "${CLONE_OWNER}:$(id -gn "$CLONE_OWNER")" {} +
+    fi
+  fi
+
   ## trust the repo for the git commands below only: root may not own it (dev boxes), and
   ## "config --global --add" would append a duplicate line to root's .gitconfig on every run
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="${INSTALL_DIR%/}"
 
-  REMOTE_URL=$(git remote get-url origin 2>/dev/null)
+  REMOTE_URL=$("${GIT_AS_OWNER[@]}" git remote get-url origin 2>/dev/null)
 
   ## no terminal (cron): /dev/tty doesn't open there, and a bare "< /dev/tty" would fail every unattended update.
   ## Nobody could answer a prompt anyway. Inline on purpose: this runs against the host's bash-fx, however old
@@ -62,24 +85,26 @@ else
   # Force SSH to prompt on the real terminal, not a hidden GUI dialog: under sudo-rs
   # DISPLAY is inherited (=:0), which can divert the host-key prompt to a graphical
   # askpass and leave the terminal frozen at "Updating...". Bound the connect too.
-  SSH_ASKPASS_REQUIRE=never \
-  GIT_SSH_COMMAND="ssh -o ConnectTimeout=15" \
-  git fetch --depth 1 < "${FETCH_STDIN}" || {
+  # Passed through env: sudo would drop them
+  "${GIT_AS_OWNER[@]}" env \
+    SSH_ASKPASS_REQUIRE=never \
+    GIT_SSH_COMMAND="ssh -o ConnectTimeout=15" \
+    git fetch --depth 1 < "${FETCH_STDIN}" || {
 
-    # blame what actually broke: only an SSH remote can fail on root's missing key,
+    # blame what actually broke: only an SSH remote can fail on a missing key,
     # an HTTPS one fails on connectivity/DNS (and git already printed the real reason)
     if [[ "$REMOTE_URL" =~ ^(ssh://|[^/]+@[^/]+:) ]]; then
-      fxCatastrophicError "Can't fetch ${SCRIPT_NAME} from ${REMOTE_URL} — it's an SSH remote and root has no GitHub key/known_hosts. Use an HTTPS 'origin' or give root a key."
+      fxCatastrophicError "Can't fetch ${SCRIPT_NAME} from ${REMOTE_URL} — it's an SSH remote and ${GIT_AS_USER} has no GitHub key/known_hosts that works without an SSH agent (sudo doesn't pass the agent on). Use an HTTPS 'origin' or give ${GIT_AS_USER} a key."
     else
       fxCatastrophicError "Can't fetch ${SCRIPT_NAME} from ${REMOTE_URL} — check connectivity/DNS, see git's error above."
     fi
   }
 
-  git reset --hard @{upstream}
+  "${GIT_AS_OWNER[@]}" git reset --hard @{upstream}
 
   fxTitle "🗜️ Pruning..."
-  git gc --prune=all
+  "${GIT_AS_OWNER[@]}" git gc --prune=all
 fi
 
 ## exec-bit changes on disk must never count as local modifications
-git config core.fileMode false
+"${GIT_AS_OWNER[@]}" git config core.fileMode false
