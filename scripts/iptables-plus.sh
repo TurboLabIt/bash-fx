@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 
+## fxIptablesChainExists, fxIptablesCreateChainIfNotExists: $3 "ipv6" works on ip6tables instead of iptables
+
 function fxIptablesChainExists()
 {
   local CHAIN_NAME=$1
   local SILENT_MODE=$2
+  local IPTABLES_BIN=iptables
   
-  if [ -z "$SILENT_MODE" ]; then
-   fxTitle "🔗 Checking if the iptables chain $CHAIN_NAME exists..."
+  if [ "$3" = "ipv6" ]; then
+    IPTABLES_BIN=ip6tables
   fi
   
-  iptables -nL "$CHAIN_NAME" >/dev/null 2>&1
+  if [ -z "$SILENT_MODE" ]; then
+   fxTitle "🔗 Checking if the ${IPTABLES_BIN} chain $CHAIN_NAME exists..."
+  fi
+  
+  ${IPTABLES_BIN} -nL "$CHAIN_NAME" >/dev/null 2>&1
   local CHAIN_EXISTS=$?
 
   if [ "$CHAIN_EXISTS" = 0 ] && [ -z "$SILENT_MODE" ]; then
@@ -26,8 +33,13 @@ function fxIptablesCreateChainIfNotExists()
 {
   local CHAIN_NAME=$1
   local SILENT_MODE=$2
+  local IPTABLES_BIN=iptables
   
-  fxIptablesChainExists "$CHAIN_NAME" "$SILENT_MODE"
+  if [ "$3" = "ipv6" ]; then
+    IPTABLES_BIN=ip6tables
+  fi
+  
+  fxIptablesChainExists "$CHAIN_NAME" "$SILENT_MODE" "$3"
   local CHAIN_EXISTS=$?
   
   if [ "$CHAIN_EXISTS" != 0 ] && [ -z "$SILENT_MODE" ]; then
@@ -36,11 +48,11 @@ function fxIptablesCreateChainIfNotExists()
   fi
   
   if [ "$CHAIN_EXISTS" != 0 ]; then
-    iptables -N "$CHAIN_NAME"
+    ${IPTABLES_BIN} -N "$CHAIN_NAME"
   fi
   
   if [ "$CHAIN_EXISTS" != 0 ] && [ -z "$SILENT_MODE" ]; then
-    iptables -nL "$CHAIN_NAME"
+    ${IPTABLES_BIN} -nL "$CHAIN_NAME"
   fi
 }
 
