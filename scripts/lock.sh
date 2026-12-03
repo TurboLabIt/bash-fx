@@ -29,7 +29,8 @@ function lockCheck()
     fxMessage "sudo rm -f \"$LOCKFILE\""
     
     fxEndFooter failure
-    exit
+    ## a bare exit returns the footer's status (0): the caller would see a run that never happened as a success
+    exit 1
   fi
 
   fxOK "🔒 Creating lockfile in ##${LOCKFILE}##..."
