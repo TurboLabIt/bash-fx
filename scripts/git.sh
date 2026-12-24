@@ -61,6 +61,40 @@ function fxGitPushAndShallow()
 }
 
 
+## fxGitCheckDeletedFiles <project dir> <old revision>
+## Lists the files deleted between <old revision> and HEAD which are still on disk. Fails if there are any
+function fxGitCheckDeletedFiles()
+{
+  local PROJECT_DIR=$(realpath "$1")
+  local GIT_OLD_REV=$2
+  local DELETED_FILE
+  local DELETED_FILE_DIR
+  local CHECK_RESULT=0
+
+  ## submodules are ignored: git never deletes their directory
+  while IFS= read -r -d '' DELETED_FILE; do
+
+    DELETED_FILE=${PROJECT_DIR}/${DELETED_FILE}
+
+    if [ ! -f "${DELETED_FILE}" ] && [ ! -L "${DELETED_FILE}" ]; then
+      continue
+    fi
+
+    ## its directory is now a symlink: this is another file, which lives somewhere else
+    DELETED_FILE_DIR=$(dirname "${DELETED_FILE}")
+    if [ "$(realpath "${DELETED_FILE_DIR}")" != "${DELETED_FILE_DIR}" ]; then
+      continue
+    fi
+
+    fxWarning "Not deleted: ##${DELETED_FILE}##"
+    CHECK_RESULT=1
+
+  done < <(fxGitAsOwner "${PROJECT_DIR}" diff --name-only -z --no-renames --diff-filter=D --ignore-submodules=all "${GIT_OLD_REV}" HEAD)
+
+  return "${CHECK_RESULT}"
+}
+
+
 function fxGitPullAndShallow()
 {
   local PROJECT_DIR=${1%/}
@@ -89,6 +123,8 @@ function fxGitPullAndShallow()
     return "${GIT_FETCH_RESULT}"
   fi
 
+  local GIT_OLD_REV=$(fxGitAsOwner "${PROJECT_DIR}" rev-parse --verify --quiet HEAD)
+
   ## this is a deploy-only copy: any local change must be discarded
   fxGitAsOwner "${PROJECT_DIR}" reset --hard FETCH_HEAD
   local GIT_RESET_RESULT=$?
@@ -98,6 +134,15 @@ function fxGitPullAndShallow()
 
     fxWarning "The reset FAILED: still on the old revision, but some files may already be updated"
     return "${GIT_RESET_RESULT}"
+  fi
+
+  ## git only prints a warning (and exits 0) when it can't delete a file which is gone upstream
+  if [ -n "${GIT_OLD_REV}" ] && ! fxGitCheckDeletedFiles "${PROJECT_DIR}" "${GIT_OLD_REV}"; then
+
+    ## back to the old revision (files untouched), or the next run would find nothing to delete and succeed
+    fxGitAsOwner "${PROJECT_DIR}" reset --mixed --quiet "${GIT_OLD_REV}"
+    fxWarning "The reset is INCOMPLETE: the files above are gone upstream, but they can't be deleted here"
+    return 1
   fi
 
   fxTitle "✂️ Re-shallowing the repo..."
