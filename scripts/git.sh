@@ -91,6 +91,14 @@ function fxGitPullAndShallow()
 
   ## this is a deploy-only copy: any local change must be discarded
   fxGitAsOwner "${PROJECT_DIR}" reset --hard FETCH_HEAD
+  local GIT_RESET_RESULT=$?
+
+  ## e.g. a file the repo owner can't overwrite, or a leftover .git/index.lock
+  if [ "${GIT_RESET_RESULT}" != 0 ]; then
+
+    fxWarning "The reset FAILED: still on the old revision, but some files may already be updated"
+    return "${GIT_RESET_RESULT}"
+  fi
 
   fxTitle "✂️ Re-shallowing the repo..."
   ## the fetch only moves the boundary: it's the gc which actually reclaims the space,
