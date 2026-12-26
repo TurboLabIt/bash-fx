@@ -162,7 +162,7 @@ function fxList()
 
 function fxSourceLocalOrRemote()
 {
-  local LOCAL_FILE=/usr/local/turbolab.it/bash-fx/${1}
+  local LOCAL_FILE="/usr/local/turbolab.it/bash-fx/${1}"
 
   if [ -f "$LOCAL_FILE" ]; then
     source "$LOCAL_FILE"
