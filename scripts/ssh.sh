@@ -153,7 +153,9 @@ function fxSshResetUserSshPermissions()
   fxOK ".ssh OK"
 
   local FILES_IN_SSH=$(shopt -s nullglob dotglob; echo ${USER_HOME}.ssh/*)
-  if !(( ${#FILES_IN_SSH} )); then
+  ## the space after the ! matters: login shells load this file (zzalias) with extglob on (bash-completion),
+  ## and there "!((" is a file name pattern, not a test
+  if ! (( ${#FILES_IN_SSH} )); then
 
     fxWarning "The .ssh directory is empty"
     return 255

@@ -5,7 +5,7 @@ source "/usr/local/turbolab.it/bash-fx/bash-fx.sh"
 
 CRON_RUN_SCRIPT_NAME=$1
 CRON_RUN_SCRIPT_TO_RUN=$2
-CRON_RUN_CRON_RUN_NO_ROOT_CHECK=$3
+CRON_RUN_NO_ROOT_CHECK=$3
 CRON_RUN_KEEP_FULL_LOG=$4
 
 fxHeader "🕛 ${CRON_RUN_SCRIPT_NAME} cron (${CRON_RUN_SCRIPT_TO_RUN})"

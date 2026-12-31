@@ -39,7 +39,12 @@ function fxCheckHttpsCert()
   fxTitle "Running fxCheckHttpsCert against $HOST"
 
   ## DNS resolution
-  local DNS_IP=$(dig +short "$HOST" @8.8.8.8 | tail -n1)
+  local DIG_BIN=$(command -v dig)
+  local DNS_IP=
+  if [ -n "$DIG_BIN" ]; then
+    DNS_IP=$(dig +short "$HOST" @8.8.8.8 | tail -n1)
+  fi
+
   local IP=$(getent hosts "$HOST" | head -n1 | awk '{print $1}')
 
   if [ -z "$DNS_IP" ] && [ -z "$IP" ]; then
@@ -49,6 +54,8 @@ function fxCheckHttpsCert()
 
   if [ -n "$DNS_IP" ]; then
     echo "✅ Public DNS resolution: $DNS_IP"
+  elif [ -z "$DIG_BIN" ]; then
+    fxInfo "Public DNS resolution: skipped, dig is not installed (sudo apt install bind9-dnsutils)"
   else
     fxWarning "Public DNS resolution: FAIL - this domain doesn't appear to be in public DNS"
   fi
@@ -86,7 +93,8 @@ function fxCheckHttpsCert()
       local CERT_SANS=$(echo | openssl s_client -connect "$HOST:443" -servername "$HOST" 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null | grep -oP 'DNS:\K[^ ,]+' | paste -sd',' | sed 's/,/, /g')
       [ -n "$CERT_SANS" ] && echo "✅ The certificate is valid for: $CERT_SANS"
 
-    elif echo "$CURL_OUT_K" | grep -qi 'self-signed certificate'; then
+    ## the strict one: with -k, curl 8.18 (Ubuntu 26.04) doesn't say it anymore
+    elif echo "$CURL_OUT_STRICT" | grep -qi 'self-signed certificate'; then
 
       ## Self-signed
       echo -e "❌ \e[1;31mThe certificate is self-signed. Expiration date: 📅 $EXPIRE_DATE\e[0m"

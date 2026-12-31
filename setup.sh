@@ -10,13 +10,16 @@ fi
 
 if [ -z $(command -v curl) ]; then sudo apt update && sudo apt install curl -y; fi
 
+## each step runs only if its download is complete
+BASHFX_SETUP_STEP=$(mktemp)
+
 ## begin
-curl -o /tmp/bash-fx-setup-begin.sh -s https://raw.githubusercontent.com/TurboLabIt/bash-fx/main/setup/start.sh
-sudo bash /tmp/bash-fx-setup-begin.sh ${SCRIPT_NAME}
+curl -fsSo "${BASHFX_SETUP_STEP}" https://raw.githubusercontent.com/TurboLabIt/bash-fx/main/setup/start.sh \
+  && sudo bash "${BASHFX_SETUP_STEP}" ${SCRIPT_NAME}
 
 ## end
-curl -o /tmp/bash-fx-setup-end.sh -s https://raw.githubusercontent.com/TurboLabIt/bash-fx/main/setup/the-end.sh
-sudo bash /tmp/bash-fx-setup-end.sh ${SCRIPT_NAME}
+curl -fsSo "${BASHFX_SETUP_STEP}" https://raw.githubusercontent.com/TurboLabIt/bash-fx/main/setup/the-end.sh \
+  && sudo bash "${BASHFX_SETUP_STEP}" ${SCRIPT_NAME}
 
 ## cleanup
-sudo rm -f /tmp/bash-fx-setup*.sh
+rm -f "${BASHFX_SETUP_STEP}"

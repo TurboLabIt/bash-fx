@@ -18,7 +18,8 @@ fxHeader "💽 ${SCRIPT_NAME} setup script"
 fxTitle "Suppress needrestart..."
 if [ -d "/etc/needrestart/conf.d/" ]; then
 
-  sudo curl -Lo /etc/needrestart/conf.d/zzupdate-needrestart-suppress.conf \
+  ## -f: this file is Perl code to needrestart. An HTTP error page in it would stop needrestart from starting
+  sudo curl -fLo /etc/needrestart/conf.d/zzupdate-needrestart-suppress.conf \
     https://raw.githubusercontent.com/TurboLabIt/zzupdate/master/needrestart-suppress.conf
 else
 
